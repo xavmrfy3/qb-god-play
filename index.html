@@ -8,29 +8,32 @@
 body{min-height:100dvh;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:#070b14;color:#f5f6f2;color-scheme:dark;font:500 17px/1.4 system-ui,sans-serif}
 main{width:min(340px,100%);display:grid;gap:14px;text-align:center}h1{font:800 44px/1 "Avenir Next Condensed","Arial Narrow",system-ui,sans-serif}
 form{display:grid;gap:12px}label{color:#c5cad3}input,button{width:100%;min-height:52px;border-radius:14px;font:inherit}
-input{font-size:20px;text-align:center;background:#101827;color:inherit;border:1px solid #ffffff4d}button{border:0;background:#eef0ea;color:#0a0f18;font-weight:700}:focus-visible{outline:3px solid #ffc476;outline-offset:2px}
+input{font-size:20px;text-align:center;background:#101827;color:inherit;border:1px solid #ffffff4d}button{border:0;background:#eef0ea;color:#0a0f18;font-weight:700}.plain{background:none;color:#c5cad3;font-weight:500;text-decoration:underline}:focus-visible{outline:3px solid #ffc476;outline-offset:2px}
 progress{width:100%;height:8px;accent-color:#ffc476}#say{color:#ffc476}
 </style></head><body><main><h1>QB GOD</h1>
 <form id="form" hidden><label for="code">Passcode</label><input id="code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required><button>Play</button></form>
-<progress id="bar" max="1" value="0" aria-label="Downloading the game" hidden></progress><p id="say" role="status"></p><button id="retry" hidden>Try again</button></main>
+<progress id="bar" max="1" value="0" aria-label="Downloading the game" hidden></progress><p id="say" role="status"></p><button id="retry" hidden>Try again</button><button id="skip" class="plain" hidden>Play without the update</button></main>
 <script type="module">
 import { have, latest, saved, forget, keyFrom, fetchGame, WrongCode } from './pack.js';
 const $ = id => document.getElementById(id), say = t => { $('say').textContent = t; };
 const ask = () => { $('form').hidden = false; $('bar').hidden = true; };
-$('retry').onclick = () => location.reload();
+$('retry').onclick = () => location.reload(); let old = false; const play = () => location.replace('play/'); $('skip').onclick = play;
 async function load(info, key) {
-  $('form').hidden = true; $('bar').hidden = false; say('');
-  try { await fetchGame(info, key, p => { $('bar').value = p; }); location.replace('play/'); }
-  catch (e) { if (e instanceof WrongCode) { forget(); ask(); say('That passcode did not work.'); } else fail(e); }
+  $('form').hidden = true; $('bar').hidden = false; say(old ? 'Getting the newest version…' : '');
+  try { await fetchGame(info, key, p => { $('bar').value = p; }); play(); }
+  catch (e) { if (e instanceof WrongCode) { forget(); ask(); say('That passcode did not work.'); } else if (old) play(); else fail(e); }      // the update can wait, the game cannot
 }
 function fail(e) { console.error(e); $('bar').hidden = true; $('form').hidden = true; $('retry').hidden = false; say('The game could not be downloaded. Check your connection.'); }
 try {
   if (!('serviceWorker' in navigator) || !window.DecompressionStream) throw new Error('This browser is too old');
   await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); await navigator.serviceWorker.ready;
-  if (await have() && location.search !== '?code') location.replace('play/');
+  const mine = await have(); old = !!mine; let info = null;
+  try { info = await latest(mine ? 3000 : 15000); } catch (e) { if (!mine) throw e; }      // no connection: play what is on the phone
+  if (mine && (!info || info.v === mine) && location.search !== '?code') play();
+  else if (!info) play();
   else {
-    const info = await latest(), key = saved();
-    if (!info.salt || key) load(info, key); else ask();
+    const key = saved(); if (old) setTimeout(() => { $('skip').hidden = false; }, key ? 4000 : 0);
+    if (!info.salt || key) load(info, key); else { ask(); if (old) say('There is a new version. Type the passcode once more to get it. Your saves stay as they are.'); }
     $('form').onsubmit = async e => { e.preventDefault(); say('Checking…'); load(info, await keyFrom($('code').value, info)); };
   }
 } catch (e) { fail(e); }
